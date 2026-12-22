@@ -69,7 +69,7 @@ if prompt := st.chat_input("Ask me anything, or check the weather in any city...
                  try:
                        response = st.session_state.chat.send_message(prompt)
                        break 
-                   except ServerError:
+                 except ServerError:
                        if attempt < 2:
                           time.sleep(2)
                        else:
