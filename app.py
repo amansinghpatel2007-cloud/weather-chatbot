@@ -59,26 +59,29 @@ for msg in st.session_state.messages:
 
 # 5. Handle new user input from the chat box at the bottom
 if prompt := st.chat_input("Ask me anything, or check the weather in any city..."):
+    # 1. Show user message immediately and save to history
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
 
+    # 2. Generate and show assistant response immediately inside the assistant bubble
     with st.chat_message("assistant"):
-        with st.spinner("Thinking..."):
-            for attempt in range(3):
-                 try:
-                       response = st.session_state.chat.send_message(prompt)
-                       break 
-                 except ServerError:
-                       if attempt < 2:
-                          time.sleep(2)
-                       else:
-                            st.warning("AI servers are busy right now. Please try again in a few seconds.")
-                            st.stop()
-                
-                
-   
-            
-                            st.markdown(response.text)
-            
-    st.session_state.messages.append({"role": "assistant", "content": response.text})
+        for attempt in range(3):
+            try:
+                response = st.session_state.chat.send_message(prompt)
+                break
+            except ServerError:
+                if attempt < 2:
+                    time.sleep(2)
+                else:
+                    st.warning("AI servers are busy right now. Please try again in a few seconds.")
+                    st.stop()
+
+        reply = response.text or "I couldn't generate a response. Please try asking again."
+        st.markdown(reply)
+
+    # 3. Save assistant response to history for future reruns
+    st.session_state.messages.append({"role": "assistant", "content": reply})
+
+
+                               
