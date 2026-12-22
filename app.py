@@ -36,7 +36,7 @@ st.title("🌤️ Gemini Weather Assistant")
 if "chat" not in st.session_state:
     client = genai.Client()
     st.session_state.chat = client.chats.create(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         config=types.GenerateContentConfig(
             system_instruction="You are a helpful, friendly assistant. Use your weather tool whenever asked about current weather.",
             tools=[get_weather],
