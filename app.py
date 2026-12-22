@@ -65,7 +65,7 @@ if prompt := st.chat_input("Ask me anything, or check the weather in any city...
 
     with st.chat_message("assistant"):
         with st.spinner("Thinking..."):
-            for attempt in range(3):
+ for attempt in range(3):
     try:
         response = st.session_state.chat.send_message(prompt)
         break
