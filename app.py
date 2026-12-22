@@ -1,3 +1,8 @@
+import time
+import streamlit as st
+from google import genai
+from google.genai.errors import ServerError
+
 import requests
 import streamlit as st
 from google import genai
@@ -60,7 +65,16 @@ if prompt := st.chat_input("Ask me anything, or check the weather in any city...
 
     with st.chat_message("assistant"):
         with st.spinner("Thinking..."):
-            response = st.session_state.chat.send_message(prompt)
+            for attempt in range(3):
+    try:
+        response = st.session_state.chat.send_message(prompt)
+        break
+    except ServerError:
+        if attempt < 2:
+            time.sleep(2)
+        else:
+            st.warning("AI servers are busy right now. Please try again in a few seconds.")
+            st.stop()
             st.markdown(response.text)
             
     st.session_state.messages.append({"role": "assistant", "content": response.text})
