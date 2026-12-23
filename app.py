@@ -34,8 +34,8 @@ def get_weather(city: str) -> str:
         return f"Error fetching weather: {e}"
 
 # 2. Configure the Streamlit page
-st.set_page_config(page_title="Gemini Weather Assistant", page_icon="🌤️")
-st.title("🌤️ Gemini Weather Assistant")
+st.set_page_config(page_title="My AI Chatbot", page_icon="🤖")
+st.title("🤖 My AI Chatbot")
 
 # 3. Initialize the Gemini chat session once in Streamlit's session_state
 if "chat" not in st.session_state:
