@@ -14,7 +14,7 @@ from google.genai.errors import ServerError
 # 1. Page Configuration
 st.set_page_config(page_title="AI Chatbot", page_icon="🤖", layout="centered")
 
-# Custom CSS: Clean mic icon only (no 00: timer or extra playback icons)
+# Custom CSS: Clean mic icon only (no 00: timer or extra playback/speaker icons)
 st.markdown("""
     <style>
     #MainMenu {visibility: hidden;}
@@ -134,7 +134,6 @@ def speak_silently(text: str):
     except Exception:
         audio_bytes = b""
 
-    # Automatic fallback if Streamlit Cloud IP gets rate-limited by Edge TTS
     if not audio_bytes:
         try:
             tts = gTTS(text=clean_text, lang="hi", slow=False)
@@ -176,10 +175,8 @@ if "messages" not in st.session_state:
 if "last_audio_id" not in st.session_state:
     st.session_state.last_audio_id = None
 
-# 5. Sidebar Controls
+# 5. Sidebar Controls (No speaker option)
 with st.sidebar:
-    st.header("⚙️ Settings")
-    voice_enabled = st.toggle("🔊 Voice Reply", value=True)
     if st.button("🗑️ Clear Conversation", use_container_width=True):
         st.session_state.messages = []
         st.session_state.last_audio_id = None
@@ -251,9 +248,7 @@ if prompt:
 
         reply = response.text or "Sorry, I couldn't generate a response. Please try again."
         st.markdown(reply)
-
-        if voice_enabled:
-            speak_silently(reply)
+        speak_silently(reply)
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
     if quick_prompt:
