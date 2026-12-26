@@ -53,7 +53,7 @@ def get_client():
     return genai.Client()
 
 def speak_male_only(text: str):
-    """Speaks strictly using a male voice in the browser—never falls back to female."""
+    """Speaks strictly using Microsoft David for English and a Hindi male voice for Hindi."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
@@ -78,20 +78,25 @@ def speak_male_only(text: str):
             utterance.rate = {rate};
             utterance.pitch = 0.95;
 
-            // Strictly prefer male voices (David, Mark, Guy, Andrew, Hemant, Madhur, Male)
-            const maleKeywords = ["male", "david", "mark", "guy", "andrew", "hemant", "madhur", "ravi", "daniel"];
-            const femaleKeywords = ["female", "zira", "hazel", "susan", "heera", "kalpana", "swara", "aria", "jenny"];
+            let chosen = null;
 
-            let chosen = voices.find(v =>
-                v.lang.toLowerCase().startsWith("{target_lang[:2]}") &&
-                maleKeywords.some(k => v.name.toLowerCase().includes(k))
-            );
-
-            // If no explicit male keyword, pick any voice in that language that is NOT a known female voice
-            if (!chosen) {{
+            if ("{target_lang}" === "en-US") {{
+                // 1. Look specifically for Microsoft David first
+                chosen = voices.find(v => v.name.toLowerCase().includes("david"));
+                // 2. Backup English male voices if opened on non-Windows devices
+                if (!chosen) {{
+                    const enMales = ["mark", "guy", "andrew", "daniel", "male"];
+                    chosen = voices.find(v =>
+                        v.lang.toLowerCase().startsWith("en") &&
+                        enMales.some(k => v.name.toLowerCase().includes(k))
+                    );
+                }}
+            }} else {{
+                // Hindi male voices (Hemant, Madhur, Ravi)
+                const hiMales = ["hemant", "madhur", "ravi", "male"];
                 chosen = voices.find(v =>
-                    v.lang.toLowerCase().startsWith("{target_lang[:2]}") &&
-                    !femaleKeywords.some(k => v.name.toLowerCase().includes(k))
+                    v.lang.toLowerCase().startsWith("hi") &&
+                    hiMales.some(k => v.name.toLowerCase().includes(k))
                 );
             }}
 
