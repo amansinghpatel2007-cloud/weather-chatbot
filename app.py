@@ -1,7 +1,10 @@
 import re
 import json
 import time
+import base64
+import asyncio
 import requests
+import edge_tts
 import streamlit as st
 import streamlit.components.v1 as components
 from google import genai
@@ -47,22 +50,37 @@ def get_weather(city: str) -> str:
     except Exception as e:
         return f"Error fetching weather: {e}"
 
-# 3. Cross-Platform Dual-Voice Output (Desktop + Android/iOS Mobile)
+# 3. Hybrid Voice Output (True Male MP3 for English + Browser Female Voice for Hindi)
 @st.cache_resource
 def get_client():
     return genai.Client()
 
-def speak_response(text: str):
-    """Uses a male voice for English and a female voice for Hindi on both desktop and mobile."""
-    clean_text = re.sub(r"[*_#`~]", "", text).strip()
-    if not clean_text:
-        return
+async def _generate_en_male_audio(text: str) -> bytes:
+    # Try GuyNeural first, then AndrewMultilingualNeural
+    for voice_id in ["en-US-GuyNeural", "en-US-AndrewMultilingualNeural"]:
+        try:
+            communicate = edge_tts.Communicate(
+                text,
+                voice=voice_id,
+                rate="-10%",
+                max_retries=2,
+                retry_delay=0.5,
+            )
+            audio_bytes = b""
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    audio_bytes += chunk["data"]
+            if audio_bytes:
+                return audio_bytes
+        except Exception:
+            continue
+    return b""
 
-    is_hindi = bool(re.search(r"[\u0900-\u097F]", clean_text))
+def speak_browser_voice(text: str, is_hindi: bool):
+    """Plays browser voice (female for Hindi, or male fallback for English)."""
+    safe_text = json.dumps(text)
     target_lang = "hi-IN" if is_hindi else "en-US"
-    rate = 1.0 if is_hindi else 0.92
-
-    safe_text = json.dumps(clean_text)
+    rate = 1.0 if is_hindi else 0.90
 
     js_code = f"""
     <script>
@@ -77,69 +95,26 @@ def speak_response(text: str):
             utterance.lang = "{target_lang}";
             utterance.rate = {rate};
 
-            let chosen = null;
-
-            if ("{target_lang}" === "en-US") {{
-                // Desktop + Android/iOS male voice identifiers
-                const preferredEnMale = [
-                    "google uk english male",
-                    "brian",
-                    "guy",
-                    "andrew",
-                    "daniel",
-                    "aaron",
-                    "rishi",
-                    "mark",
-                    "david",
-                    "male",
-                    "-iom-",   // Android Google TTS English male voice code
-                    "-iol-"    // Android Google TTS English male voice code
-                ];
-                for (const key of preferredEnMale) {{
-                    chosen = voices.find(v =>
-                        v.lang.toLowerCase().startsWith("en") &&
-                        (v.name.toLowerCase().includes(key) || (v.voiceURI && v.voiceURI.toLowerCase().includes(key)))
-                    );
-                    if (chosen) break;
-                }}
-
-                if (chosen) {{
-                    utterance.voice = chosen;
-                    utterance.pitch = 0.95;
-                }} else {{
-                    // Mobile fallback if phone OS hides voice gender names: lower pitch to male register
-                    const enVoice = voices.find(v => v.lang.toLowerCase().startsWith("en"));
-                    if (enVoice) utterance.voice = enVoice;
-                    utterance.pitch = 0.78;
-                }}
-            }} else {{
-                // Female voice for Hindi (Desktop + Android/iOS)
-                const preferredHiFemale = [
-                    "google हिन्दी",
-                    "swara",
-                    "kalpana",
-                    "heera",
-                    "lekha",
-                    "female",
-                    "-hie-",   // Android Google TTS Hindi female voice code
-                    "-hid-"    // Android Google TTS Hindi female voice code
-                ];
-                for (const key of preferredHiFemale) {{
-                    chosen = voices.find(v =>
-                        v.lang.toLowerCase().startsWith("hi") &&
-                        (v.name.toLowerCase().includes(key) || (v.voiceURI && v.voiceURI.toLowerCase().includes(key)))
-                    );
-                    if (chosen) break;
-                }}
-                if (!chosen) {{
-                    chosen = voices.find(v => v.lang.toLowerCase().startsWith("hi"));
-                }}
-                if (chosen) {{
-                    utterance.voice = chosen;
-                }}
+            if ("{target_lang}" === "hi-IN") {{
+                const hiFemale = voices.find(v =>
+                    v.lang.toLowerCase().startsWith("hi") &&
+                    (v.name.toLowerCase().includes("female") ||
+                     v.name.toLowerCase().includes("swara") ||
+                     v.name.toLowerCase().includes("google"))
+                ) || voices.find(v => v.lang.toLowerCase().startsWith("hi"));
+                if (hiFemale) utterance.voice = hiFemale;
                 utterance.pitch = 1.0;
+            }} else {{
+                const enMale = voices.find(v =>
+                    v.lang.toLowerCase().startsWith("en") &&
+                    (v.name.toLowerCase().includes("male") ||
+                     v.name.toLowerCase().includes("david") ||
+                     v.name.toLowerCase().includes("mark") ||
+                     v.name.toLowerCase().includes("daniel"))
+                );
+                if (enMale) utterance.voice = enMale;
+                utterance.pitch = 0.75;
             }}
-
             synth.speak(utterance);
         }}
 
@@ -152,6 +127,31 @@ def speak_response(text: str):
     </script>
     """
     components.html(js_code, height=0, width=0)
+
+def speak_response(text: str):
+    """Uses true neural male voice for English (works on all mobile phones) and female voice for Hindi."""
+    clean_text = re.sub(r"[*_#`~]", "", text).strip()
+    if not clean_text:
+        return
+
+    is_hindi = bool(re.search(r"[\u0900-\u097F]", clean_text))
+
+    if is_hindi:
+        # Hindi -> Always female voice via browser
+        speak_browser_voice(clean_text, is_hindi=True)
+    else:
+        # English -> Generate real neural male MP3 so mobile phones always play a male voice
+        audio_bytes = asyncio.run(_generate_en_male_audio(clean_text))
+        if audio_bytes:
+            b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
+            audio_html = f"""
+                <audio autoplay="true" playsinline="true" style="display:none;">
+                    <source src="data:audio/mp3;base64,{b64_audio}" type="audio/mp3">
+                </audio>
+            """
+            st.markdown(audio_html, unsafe_allow_html=True)
+        else:
+            speak_browser_voice(clean_text, is_hindi=False)
 
 # 4. Session State Initialization
 if "chat" not in st.session_state:
@@ -214,7 +214,7 @@ for msg in st.session_state.messages:
 text_prompt = st.chat_input("Message AI Chatbot...")
 prompt = quick_prompt or text_prompt
 
-# 9. Generate Reply & Cross-Platform Dual-Voice Output
+# 9. Generate Reply & Hybrid Voice Output
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
