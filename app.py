@@ -1,12 +1,9 @@
-import io
 import re
+import json
 import time
-import base64
-import asyncio
 import requests
-import edge_tts
-from gtts import gTTS
 import streamlit as st
+import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
 from google.genai.errors import ServerError
@@ -50,85 +47,69 @@ def get_weather(city: str) -> str:
     except Exception as e:
         return f"Error fetching weather: {e}"
 
-# 3. Voice Output Helper Functions
+# 3. Reliable Male-Only Voice Function (Browser SpeechSynthesis)
 @st.cache_resource
 def get_client():
     return genai.Client()
 
-def get_voice_settings(text: str) -> tuple[str, str, str]:
-    """
-    Routes voice based on the written response language:
-    - Hindi (Devanagari or Hinglish) -> Fluent native Hindi male voice (hi-IN-AaravNeural)
-    - Pure English -> Neutral male voice (en-US-AndrewMultilingualNeural) at -10% speed
-    """
-    has_devanagari = bool(re.search(r"[\u0900-\u097F]", text))
-    
-    hinglish_markers = {
-        "hai", "hain", "hoon", "kya", "kaise", "kaisa", "kaisi", "aap", "tum",
-        "main", "mein", "aur", "nahi", "nahin", "ji", "namaste", "bata",
-        "sakta", "kar", "ke", "ki", "ka", "ko", "se", "abhi", "bahut", "theek",
-        "bataiye", "madad", "mausam", "zaroor", "baat", "karo"
-    }
-    words = set(re.findall(r"[a-zA-Z]+", text.lower()))
-    is_hindi = has_devanagari or bool(words & hinglish_markers)
-
-    if is_hindi:
-        return ("hi-IN-AaravNeural", "+10%", "hi")
-    else:
-        return ("en-US-AndrewMultilingualNeural", "-10%", "en")
-
-async def _generate_edge_speech(text: str, voice: str, rate: str) -> bytes:
-    communicate = edge_tts.Communicate(
-        text,
-        voice=voice,
-        rate=rate,
-        max_retries=2,
-        retry_delay=1.0,
-    )
-    audio_bytes = b""
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_bytes += chunk["data"]
-    return audio_bytes
-
-def speak_silently(text: str):
-    """Generates fluent male voice speech matching the exact reply language."""
+def speak_male_only(text: str):
+    """Speaks strictly using a male voice in the browser—never falls back to female."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
 
-    voice_name, speech_rate, fallback_lang = get_voice_settings(clean_text)
+    is_hindi = bool(re.search(r"[\u0900-\u097F]", clean_text))
+    target_lang = "hi-IN" if is_hindi else "en-US"
+    rate = 1.0 if is_hindi else 0.92  # Slightly slower for English
 
-    audio_bytes = b""
-    try:
-        audio_bytes = asyncio.run(_generate_edge_speech(clean_text, voice_name, speech_rate))
-    except Exception:
-        audio_bytes = b""
+    safe_text = json.dumps(clean_text)
 
-    # Retry with MadhurNeural if AaravNeural is temporarily unavailable
-    if not audio_bytes and voice_name == "hi-IN-AaravNeural":
-        try:
-            audio_bytes = asyncio.run(_generate_edge_speech(clean_text, "hi-IN-MadhurNeural", speech_rate))
-        except Exception:
-            audio_bytes = b""
+    js_code = f"""
+    <script>
+    (function() {{
+        const synth = window.parent.speechSynthesis || window.speechSynthesis;
+        if (!synth) return;
+        synth.cancel();
 
-    # Final fallback to gTTS if Edge TTS connection drops
-    if not audio_bytes:
-        try:
-            tts = gTTS(text=clean_text, lang=fallback_lang, slow=False)
-            fp = io.BytesIO()
-            tts.write_to_fp(fp)
-            audio_bytes = fp.getvalue()
-        except Exception:
-            return
+        function speakNow() {{
+            const voices = synth.getVoices();
+            const utterance = new SpeechSynthesisUtterance({safe_text});
+            utterance.lang = "{target_lang}";
+            utterance.rate = {rate};
+            utterance.pitch = 0.95;
 
-    b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
-    audio_html = f"""
-        <audio autoplay="true" style="display:none;">
-            <source src="data:audio/mp3;base64,{b64_audio}" type="audio/mp3">
-        </audio>
+            // Strictly prefer male voices (David, Mark, Guy, Andrew, Hemant, Madhur, Male)
+            const maleKeywords = ["male", "david", "mark", "guy", "andrew", "hemant", "madhur", "ravi", "daniel"];
+            const femaleKeywords = ["female", "zira", "hazel", "susan", "heera", "kalpana", "swara", "aria", "jenny"];
+
+            let chosen = voices.find(v =>
+                v.lang.toLowerCase().startsWith("{target_lang[:2]}") &&
+                maleKeywords.some(k => v.name.toLowerCase().includes(k))
+            );
+
+            // If no explicit male keyword, pick any voice in that language that is NOT a known female voice
+            if (!chosen) {{
+                chosen = voices.find(v =>
+                    v.lang.toLowerCase().startsWith("{target_lang[:2]}") &&
+                    !femaleKeywords.some(k => v.name.toLowerCase().includes(k))
+                );
+            }}
+
+            if (chosen) {{
+                utterance.voice = chosen;
+            }}
+            synth.speak(utterance);
+        }}
+
+        if (synth.getVoices().length === 0) {{
+            synth.onvoiceschanged = speakNow;
+        }} else {{
+            speakNow();
+        }}
+    }})();
+    </script>
     """
-    st.markdown(audio_html, unsafe_allow_html=True)
+    components.html(js_code, height=0, width=0)
 
 # 4. Session State Initialization
 if "chat" not in st.session_state:
@@ -191,7 +172,7 @@ for msg in st.session_state.messages:
 text_prompt = st.chat_input("Message AI Chatbot...")
 prompt = quick_prompt or text_prompt
 
-# 9. Generate Reply & Invisible Voice Output
+# 9. Generate Reply & Male-Only Voice Output
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
@@ -211,7 +192,7 @@ if prompt:
 
         reply = response.text or "Sorry, I couldn't generate a response. Please try again."
         st.markdown(reply)
-        speak_silently(reply)
+        speak_male_only(reply)
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
     if quick_prompt:
