@@ -5,6 +5,7 @@ import base64
 import asyncio
 import requests
 import edge_tts
+from gtts import gTTS
 import streamlit as st
 from google import genai
 from google.genai import types
@@ -60,7 +61,7 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# 2. Live Weather Tool
+# 2. Live Weather Tool (Full Working Open-Meteo Endpoints)
 def get_weather(city: str) -> str:
     """Gets the current real-time weather for a given city."""
     try:
@@ -107,9 +108,14 @@ def transcribe_audio(audio_bytes: bytes) -> str:
     )
     return (response.text or "").strip()
 
-async def _generate_male_speech(text: str) -> bytes:
-    # Neutral male voice at normal speed (rate="+0%")
-    communicate = edge_tts.Communicate(text, voice="en-US-AndrewMultilingualNeural", rate="+0%")
+async def _generate_edge_speech(text: str) -> bytes:
+    communicate = edge_tts.Communicate(
+        text,
+        voice="en-US-AndrewMultilingualNeural",
+        rate="+0%",
+        max_retries=2,
+        retry_delay=1.0,
+    )
     audio_bytes = b""
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
@@ -117,10 +123,27 @@ async def _generate_male_speech(text: str) -> bytes:
     return audio_bytes
 
 def speak_silently(text: str):
-    """Generates neutral male voice speech at normal speed and plays it invisibly."""
-    clean_text = re.sub(r"[*_#`~]", "", text)
-    audio_bytes = asyncio.run(_generate_male_speech(clean_text))
-    
+    """Generates neutral male voice speech with automatic gTTS fallback if Edge TTS drops."""
+    clean_text = re.sub(r"[*_#`~]", "", text).strip()
+    if not clean_text:
+        return
+
+    audio_bytes = b""
+    try:
+        audio_bytes = asyncio.run(_generate_edge_speech(clean_text))
+    except Exception:
+        audio_bytes = b""
+
+    # Automatic fallback if Streamlit Cloud IP gets rate-limited by Edge TTS
+    if not audio_bytes:
+        try:
+            tts = gTTS(text=clean_text, lang="hi", slow=False)
+            fp = io.BytesIO()
+            tts.write_to_fp(fp)
+            audio_bytes = fp.getvalue()
+        except Exception:
+            return
+
     b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
     audio_html = f"""
         <audio autoplay="true" style="display:none;">
