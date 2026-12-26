@@ -55,29 +55,32 @@ def get_weather(city: str) -> str:
 def get_client():
     return genai.Client()
 
-def get_speech_rate(text: str) -> str:
-    """Returns '-10%' for pure English replies and '+0%' for Hindi/Hinglish."""
-    # Check for Devanagari script
-    if re.search(r"[\u0900-\u097F]", text):
-        return "+0%"
+def get_voice_settings(text: str) -> tuple[str, str, str]:
+    """
+    Picks the best male voice and speed based on language:
+    - Hindi / Hinglish -> Fluent native Hindi male voice (hi-IN-AaravNeural) at +10% speed
+    - Pure English -> Neutral male voice (en-US-AndrewMultilingualNeural) at -10% speed
+    """
+    has_devanagari = bool(re.search(r"[\u0900-\u097F]", text))
     
-    # Check for common Hinglish words
     hinglish_markers = {
         "hai", "hain", "hoon", "kya", "kaise", "kaisa", "kaisi", "aap", "tum",
         "main", "mein", "aur", "nahi", "nahin", "ji", "namaste", "bata",
-        "sakta", "kar", "ke", "ki", "ka", "ko", "se", "abhi", "bahut", "theek"
+        "sakta", "kar", "ke", "ki", "ka", "ko", "se", "abhi", "bahut", "theek",
+        "bataiye", "madad", "mausam", "zaroor", "baat", "karo"
     }
     words = set(re.findall(r"[a-zA-Z]+", text.lower()))
-    if words & hinglish_markers:
-        return "+0%"
-    
-    # Pure English -> slightly slower
-    return "-10%"
+    is_hindi_or_hinglish = has_devanagari or bool(words & hinglish_markers)
 
-async def _generate_edge_speech(text: str, rate: str) -> bytes:
+    if is_hindi_or_hinglish:
+        return ("hi-IN-AaravNeural", "+10%", "hi")
+    else:
+        return ("en-US-AndrewMultilingualNeural", "-10%", "en")
+
+async def _generate_edge_speech(text: str, voice: str, rate: str) -> bytes:
     communicate = edge_tts.Communicate(
         text,
-        voice="en-US-AndrewMultilingualNeural",
+        voice=voice,
         rate=rate,
         max_retries=2,
         retry_delay=1.0,
@@ -89,22 +92,29 @@ async def _generate_edge_speech(text: str, rate: str) -> bytes:
     return audio_bytes
 
 def speak_silently(text: str):
-    """Generates neutral male voice speech (slightly slower for English) with gTTS fallback."""
+    """Generates fluent male voice speech tailored to English vs. Hindi/Hinglish."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
 
-    speech_rate = get_speech_rate(clean_text)
+    voice_name, speech_rate, fallback_lang = get_voice_settings(clean_text)
 
     audio_bytes = b""
     try:
-        audio_bytes = asyncio.run(_generate_edge_speech(clean_text, speech_rate))
+        audio_bytes = asyncio.run(_generate_edge_speech(clean_text, voice_name, speech_rate))
     except Exception:
         audio_bytes = b""
 
+    # If AaravNeural isn't available on the server, retry with MadhurNeural before gTTS
+    if not audio_bytes and voice_name == "hi-IN-AaravNeural":
+        try:
+            audio_bytes = asyncio.run(_generate_edge_speech(clean_text, "hi-IN-MadhurNeural", speech_rate))
+        except Exception:
+            audio_bytes = b""
+
+    # Final fallback to gTTS if Edge TTS connection drops
     if not audio_bytes:
         try:
-            fallback_lang = "en" if speech_rate == "-10%" else "hi"
             tts = gTTS(text=clean_text, lang=fallback_lang, slow=False)
             fp = io.BytesIO()
             tts.write_to_fp(fp)
@@ -174,7 +184,7 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-# 8. Full-Width Chat Input Bar (No Microphone Widget)
+# 8. Full-Width Chat Input Bar
 text_prompt = st.chat_input("Message AI Chatbot...")
 prompt = quick_prompt or text_prompt
 
