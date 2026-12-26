@@ -153,11 +153,77 @@ if "chat" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# 5. Sidebar Controls
+# 5. Sidebar Controls + Male Voice Audition Tester
 with st.sidebar:
     if st.button("🗑️ Clear Conversation", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
+
+    st.divider()
+    st.subheader("🎙️ Audition Male Voices")
+    st.caption("Click any voice below to hear a sample:")
+
+    components.html("""
+    <div id="voice-list" style="font-family: sans-serif; color: #fafafa; font-size: 13px;">
+        Loading browser voices...
+    </div>
+    <script>
+    (function() {
+        const synth = window.parent.speechSynthesis || window.speechSynthesis;
+        const container = document.getElementById("voice-list");
+
+        const femaleWords = ["female", "zira", "hazel", "susan", "heera", "kalpana", "swara", "aria", "jenny", "neerja", "ava", "emma", "sonia", "libby"];
+
+        function renderVoices() {
+            const voices = synth.getVoices();
+            if (!voices.length) return;
+
+            // Filter English & Hindi voices, excluding female voices
+            const maleVoices = voices.filter(v => {
+                const lang = v.lang.toLowerCase();
+                const name = v.name.toLowerCase();
+                const isTargetLang = lang.startsWith("en") || lang.startsWith("hi");
+                const isFemale = femaleWords.some(f => name.includes(f));
+                return isTargetLang && !isFemale;
+            });
+
+            container.innerHTML = "";
+            if (!maleVoices.length) {
+                container.innerHTML = "<p style='color:gray;'>No male voices detected in this browser.</p>";
+                return;
+            }
+
+            maleVoices.forEach(voice => {
+                const btn = document.createElement("button");
+                const isHindi = voice.lang.toLowerCase().startsWith("hi");
+                btn.innerText = "▶ " + voice.name.replace("Microsoft ", "").replace(" Online (Natural)", " ✨");
+                btn.style.cssText = "display:block; width:100%; text-align:left; margin:6px 0; padding:8px 10px; background:#262730; color:white; border:1px solid #444; border-radius:6px; cursor:pointer; font-size:12px;";
+                
+                btn.onmouseover = () => btn.style.background = "#383a47";
+                btn.onmouseout = () => btn.style.background = "#262730";
+
+                btn.onclick = () => {
+                    synth.cancel();
+                    const sample = isHindi
+                        ? "नमस्ते! मैं आपका एआई चैटबॉट हूँ, आज मैं आपकी क्या मदद कर सकता हूँ?"
+                        : "Hello! I am your AI Chatbot. How can I help you today?";
+                    const utter = new SpeechSynthesisUtterance(sample);
+                    utter.voice = voice;
+                    utter.lang = voice.lang;
+                    utter.rate = isHindi ? 1.0 : 0.92;
+                    synth.speak(utter);
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        renderVoices();
+        if (synth.onvoiceschanged !== undefined) {
+            synth.onvoiceschanged = renderVoices;
+        }
+    })();
+    </script>
+    """, height=360, scrolling=True)
 
 # 6. Welcome Header & Quick Prompts
 if not st.session_state.messages:
