@@ -1,29 +1,45 @@
 import io
 import re
 import time
+import base64
+import asyncio
 import requests
+import edge_tts
 import streamlit as st
-from gtts import gTTS
 from google import genai
 from google.genai import types
 from google.genai.errors import ServerError
 
 # 1. Page Configuration
-st.set_page_config(page_title="AI Voice Assistant", page_icon="🎙️", layout="centered")
+st.set_page_config(page_title="AI Chatbot", page_icon="🤖", layout="centered")
 
-# Custom CSS to make the bottom bar sleek and compact
+# Custom CSS to clean up the UI and turn the recorder into a sleek circular mic button
 st.markdown("""
     <style>
-    /* Hide default Streamlit header/footer clutter */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
     
-    /* Compact audio recorder button when placed in bottom container */
+    /* Sleek circular mic button at the bottom */
     [data-testid="stBottom"] [data-testid="stAudioInput"] {
-        margin-bottom: 0px;
+        width: 48px !important;
+        min-width: 48px !important;
+        overflow: hidden;
+        border-radius: 50%;
     }
-    [data-testid="stBottom"] [data-testid="stAudioInput"] label {
-        display: none;
+    [data-testid="stBottom"] [data-testid="stAudioInput"] > div {
+        padding: 0 !important;
+        justify-content: center;
+        background-color: #262730;
+        border-radius: 50%;
+        height: 44px;
+        width: 44px;
+    }
+    /* Hide the timer, waveform, and extra playback controls inside the mic widget */
+    [data-testid="stBottom"] [data-testid="stAudioInput"] time,
+    [data-testid="stBottom"] [data-testid="stAudioInput"] canvas,
+    [data-testid="stBottom"] [data-testid="stAudioInput"] button:nth-of-type(2),
+    [data-testid="stBottom"] [data-testid="stAudioInput"] button:nth-of-type(3) {
+        display: none !important;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -64,7 +80,7 @@ def get_client():
 def transcribe_audio(audio_bytes: bytes) -> str:
     client = get_client()
     response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
+        model="gemini-2.5-flash",
         contents=[
             (
                 "Transcribe this audio accurately. The speaker may use English, Hindi, or Hinglish. "
@@ -75,13 +91,27 @@ def transcribe_audio(audio_bytes: bytes) -> str:
     )
     return (response.text or "").strip()
 
-def text_to_speech(text: str) -> io.BytesIO:
+async def _generate_male_speech(text: str) -> bytes:
+    # hi-IN-MadhurNeural is a natural Indian male voice fluent in Hindi, Hinglish, and English
+    communicate = edge_tts.Communicate(text, voice="hi-IN-MadhurNeural")
+    audio_bytes = b""
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_bytes += chunk["data"]
+    return audio_bytes
+
+def speak_silently(text: str):
+    """Generates male voice speech and plays it automatically without showing an audio bar."""
     clean_text = re.sub(r"[*_#`~]", "", text)
-    tts = gTTS(text=clean_text, lang="hi", slow=False)
-    audio_fp = io.BytesIO()
-    tts.write_to_fp(audio_fp)
-    audio_fp.seek(0)
-    return audio_fp
+    audio_bytes = asyncio.run(_generate_male_speech(clean_text))
+    
+    b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
+    audio_html = f"""
+        <audio autoplay="true" style="display:none;">
+            <source src="data:audio/mp3;base64,{b64_audio}" type="audio/mp3">
+        </audio>
+    """
+    st.markdown(audio_html, unsafe_allow_html=True)
 
 # 4. Session State Initialization
 if "chat" not in st.session_state:
@@ -90,7 +120,8 @@ if "chat" not in st.session_state:
         model="gemini-3.5-flash-lite",
         config=types.GenerateContentConfig(
             system_instruction=(
-                "You are a helpful, friendly voice assistant fluent in English, Hindi, and Hinglish. "
+                "You are a helpful, friendly male AI Chatbot fluent in English, Hindi, and Hinglish. "
+                "When speaking Hindi or Hinglish, use male grammatical forms (like 'kar sakta hoon', 'bata sakta hoon'). "
                 "Always reply in the exact same language or Hinglish mix the user uses. "
                 "Keep your responses conversational, concise (2 to 3 short sentences), and avoid markdown formatting "
                 "or bullet points so they sound natural when read aloud. "
@@ -106,18 +137,18 @@ if "messages" not in st.session_state:
 if "last_audio_id" not in st.session_state:
     st.session_state.last_audio_id = None
 
-# 5. Clean Sidebar Controls
+# 5. Sidebar Controls
 with st.sidebar:
     st.header("⚙️ Settings")
-    voice_enabled = st.toggle("🔊 Auto-play Voice Reply", value=True)
+    voice_enabled = st.toggle("🔊 Voice Reply", value=True)
     if st.button("🗑️ Clear Conversation", use_container_width=True):
         st.session_state.messages = []
         st.session_state.last_audio_id = None
         st.rerun()
 
-# 6. Welcome Header & Quick Prompts (Shown when chat is empty)
+# 6. Welcome Header & Quick Prompts
 if not st.session_state.messages:
-    st.markdown("<h2 style='text-align: center; margin-top: 2rem;'>🎙️ AI Voice Assistant</h2>", unsafe_allow_html=True)
+    st.markdown("<h2 style='text-align: center; margin-top: 2rem;'>🤖 AI Chatbot</h2>", unsafe_allow_html=True)
     st.markdown(
         "<p style='text-align: center; color: gray;'>Speak or type in English, Hindi, or Hinglish</p>",
         unsafe_allow_html=True
@@ -142,11 +173,11 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-# 8. Pinned Bottom Bar (Text Box + Mic Side-by-Side)
+# 8. Pinned Bottom Bar (Text Box + Compact Circular Mic)
 with st._bottom:
-    input_col, mic_col = st.columns([0.78, 0.22], vertical_alignment="center")
+    input_col, mic_col = st.columns([0.90, 0.10], vertical_alignment="center")
     with input_col:
-        text_prompt = st.chat_input("Message AI...")
+        text_prompt = st.chat_input("Message AI Chatbot...")
     with mic_col:
         audio_value = st.audio_input("Mic", label_visibility="collapsed")
 
@@ -161,7 +192,7 @@ elif audio_value is not None and audio_value.file_id != st.session_state.last_au
 elif text_prompt:
     prompt = text_prompt
 
-# 10. Generate Reply & Voice Output
+# 10. Generate Reply & Invisible Voice Output
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
@@ -183,9 +214,7 @@ if prompt:
         st.markdown(reply)
 
         if voice_enabled:
-            with st.spinner("Speaking..."):
-                audio_fp = text_to_speech(reply)
-                st.audio(audio_fp, format="audio/mp3", autoplay=True)
+            speak_silently(reply)
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
     if quick_prompt:
