@@ -57,8 +57,8 @@ def get_client():
 
 def get_voice_settings(text: str) -> tuple[str, str, str]:
     """
-    Picks the best male voice and speed based on language:
-    - Hindi / Hinglish -> Fluent native Hindi male voice (hi-IN-AaravNeural) at +10% speed
+    Routes voice based on the written response language:
+    - Hindi (Devanagari or Hinglish) -> Fluent native Hindi male voice (hi-IN-AaravNeural)
     - Pure English -> Neutral male voice (en-US-AndrewMultilingualNeural) at -10% speed
     """
     has_devanagari = bool(re.search(r"[\u0900-\u097F]", text))
@@ -70,9 +70,9 @@ def get_voice_settings(text: str) -> tuple[str, str, str]:
         "bataiye", "madad", "mausam", "zaroor", "baat", "karo"
     }
     words = set(re.findall(r"[a-zA-Z]+", text.lower()))
-    is_hindi_or_hinglish = has_devanagari or bool(words & hinglish_markers)
+    is_hindi = has_devanagari or bool(words & hinglish_markers)
 
-    if is_hindi_or_hinglish:
+    if is_hindi:
         return ("hi-IN-AaravNeural", "+10%", "hi")
     else:
         return ("en-US-AndrewMultilingualNeural", "-10%", "en")
@@ -92,7 +92,7 @@ async def _generate_edge_speech(text: str, voice: str, rate: str) -> bytes:
     return audio_bytes
 
 def speak_silently(text: str):
-    """Generates fluent male voice speech tailored to English vs. Hindi/Hinglish."""
+    """Generates fluent male voice speech matching the exact reply language."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
@@ -105,7 +105,7 @@ def speak_silently(text: str):
     except Exception:
         audio_bytes = b""
 
-    # If AaravNeural isn't available on the server, retry with MadhurNeural before gTTS
+    # Retry with MadhurNeural if AaravNeural is temporarily unavailable
     if not audio_bytes and voice_name == "hi-IN-AaravNeural":
         try:
             audio_bytes = asyncio.run(_generate_edge_speech(clean_text, "hi-IN-MadhurNeural", speech_rate))
@@ -137,12 +137,15 @@ if "chat" not in st.session_state:
         model="gemini-3.5-flash-lite",
         config=types.GenerateContentConfig(
             system_instruction=(
-                "You are a helpful, friendly male AI Chatbot fluent in English, Hindi, and Hinglish. "
-                "When speaking Hindi or Hinglish, use male grammatical forms (like 'kar sakta hoon', 'bata sakta hoon'). "
-                "Always reply in the exact same language or Hinglish mix the user uses. "
-                "Keep your responses conversational, concise (2 to 3 short sentences), and avoid markdown formatting "
-                "or bullet points so they sound natural when read aloud. "
-                "Use your weather tool whenever asked about current weather."
+                "You are a helpful, friendly male AI Chatbot. Follow these strict language rules:\n"
+                "1. If the user writes in English, reply ONLY in clear, natural English.\n"
+                "2. If the user writes in Hindi (either in Devanagari script or Romanized Hindi/Hinglish), "
+                "reply strictly in natural Hindi using Devanagari script (हिंदी में) and male grammatical forms "
+                "(such as 'कर सकता हूँ', 'बता सकता हूँ').\n"
+                "3. Keep responses conversational, concise (2 to 3 short sentences), and avoid markdown formatting "
+                "or bullet points so they sound natural when read aloud.\n"
+                "4. Use your weather tool whenever asked about current weather, and translate the weather details "
+                "into the user's chosen language."
             ),
             tools=[get_weather],
         ),
@@ -161,7 +164,7 @@ with st.sidebar:
 if not st.session_state.messages:
     st.markdown("<h2 style='text-align: center; margin-top: 2rem;'>🤖 AI Chatbot</h2>", unsafe_allow_html=True)
     st.markdown(
-        "<p style='text-align: center; color: gray;'>Chat in English, Hindi, or Hinglish</p>",
+        "<p style='text-align: center; color: gray;'>Ask in English or Hindi</p>",
         unsafe_allow_html=True
     )
     
@@ -169,10 +172,10 @@ if not st.session_state.messages:
     quick_prompt = None
     with col1:
         if st.button("🌤️ Bhopal Weather", use_container_width=True):
-            quick_prompt = "Bhopal ka weather kaisa hai?"
+            quick_prompt = "भोपाल का मौसम कैसा है?"
     with col2:
-        if st.button("🇮🇳 Hindi mein baat karo", use_container_width=True):
-            quick_prompt = "Namaste! Tum kya kya kar sakte ho?"
+        if st.button("🇮🇳 हिंदी में बात करें", use_container_width=True):
+            quick_prompt = "नमस्ते! तुम मेरी क्या मदद कर सकते हो?"
     with col3:
         if st.button("💡 Tell a fun fact", use_container_width=True):
             quick_prompt = "Tell me an interesting science fact."
