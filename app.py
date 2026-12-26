@@ -108,8 +108,8 @@ def transcribe_audio(audio_bytes: bytes) -> str:
     return (response.text or "").strip()
 
 async def _generate_male_speech(text: str) -> bytes:
-    # rate="+20%" makes the male voice noticeably faster and more natural
-    communicate = edge_tts.Communicate(text, voice="hi-IN-MadhurNeural", rate="+20%")
+    # Neutral male voice at normal speed (rate="+0%")
+    communicate = edge_tts.Communicate(text, voice="en-US-AndrewMultilingualNeural", rate="+0%")
     audio_bytes = b""
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
@@ -117,7 +117,7 @@ async def _generate_male_speech(text: str) -> bytes:
     return audio_bytes
 
 def speak_silently(text: str):
-    """Generates faster male voice speech and plays it invisibly."""
+    """Generates neutral male voice speech at normal speed and plays it invisibly."""
     clean_text = re.sub(r"[*_#`~]", "", text)
     audio_bytes = asyncio.run(_generate_male_speech(clean_text))
     
