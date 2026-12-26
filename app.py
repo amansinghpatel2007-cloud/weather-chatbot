@@ -14,50 +14,11 @@ from google.genai.errors import ServerError
 # 1. Page Configuration
 st.set_page_config(page_title="AI Chatbot", page_icon="🤖", layout="centered")
 
-# Custom CSS: Clean mic icon only (no 00: timer or extra playback/speaker icons)
+# Hide default Streamlit menu/footer clutter
 st.markdown("""
     <style>
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
-    
-    /* Sleek circular mic button showing ONLY the microphone icon */
-    [data-testid="stBottom"] [data-testid="stAudioInput"] {
-        width: 44px !important;
-        min-width: 44px !important;
-        max-width: 44px !important;
-        height: 44px !important;
-        border-radius: 50% !important;
-        overflow: hidden !important;
-    }
-    [data-testid="stBottom"] [data-testid="stAudioInput"] > div {
-        padding: 0 !important;
-        margin: 0 !important;
-        width: 44px !important;
-        height: 44px !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        background-color: #262730 !important;
-        border-radius: 50% !important;
-    }
-    /* Keep ONLY the first button (the mic icon) and hide timers, waveforms, and extra buttons */
-    [data-testid="stBottom"] [data-testid="stAudioInput"] button:not(:first-of-type),
-    [data-testid="stBottom"] [data-testid="stAudioInput"] time,
-    [data-testid="stBottom"] [data-testid="stAudioInput"] canvas,
-    [data-testid="stBottom"] [data-testid="stAudioInput"] span,
-    [data-testid="stBottom"] [data-testid="stAudioInput"] p,
-    [data-testid="stBottom"] [data-testid="stAudioInput"] div[data-testid] {
-        display: none !important;
-    }
-    [data-testid="stBottom"] [data-testid="stAudioInput"] button:first-of-type {
-        margin: 0 !important;
-        padding: 0 !important;
-        width: 44px !important;
-        height: 44px !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-    }
     </style>
 """, unsafe_allow_html=True)
 
@@ -89,24 +50,10 @@ def get_weather(city: str) -> str:
     except Exception as e:
         return f"Error fetching weather: {e}"
 
-# 3. Voice Helper Functions
+# 3. Voice Output Helper Functions
 @st.cache_resource
 def get_client():
     return genai.Client()
-
-def transcribe_audio(audio_bytes: bytes) -> str:
-    client = get_client()
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=[
-            (
-                "Transcribe this audio accurately. The speaker may use English, Hindi, or Hinglish. "
-                "Write Hindi in Devanagari or natural Hinglish as spoken, and output ONLY the spoken words."
-            ),
-            types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
-        ],
-    )
-    return (response.text or "").strip()
 
 async def _generate_edge_speech(text: str) -> bytes:
     communicate = edge_tts.Communicate(
@@ -172,21 +119,17 @@ if "chat" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-if "last_audio_id" not in st.session_state:
-    st.session_state.last_audio_id = None
-
-# 5. Sidebar Controls (No speaker option)
+# 5. Sidebar Controls
 with st.sidebar:
     if st.button("🗑️ Clear Conversation", use_container_width=True):
         st.session_state.messages = []
-        st.session_state.last_audio_id = None
         st.rerun()
 
 # 6. Welcome Header & Quick Prompts
 if not st.session_state.messages:
     st.markdown("<h2 style='text-align: center; margin-top: 2rem;'>🤖 AI Chatbot</h2>", unsafe_allow_html=True)
     st.markdown(
-        "<p style='text-align: center; color: gray;'>Speak or type in English, Hindi, or Hinglish</p>",
+        "<p style='text-align: center; color: gray;'>Chat in English, Hindi, or Hinglish</p>",
         unsafe_allow_html=True
     )
     
@@ -209,26 +152,11 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-# 8. Pinned Bottom Bar (Text Box + Clean Mic Button)
-with st._bottom:
-    input_col, mic_col = st.columns([0.90, 0.10], vertical_alignment="center")
-    with input_col:
-        text_prompt = st.chat_input("Message AI Chatbot...")
-    with mic_col:
-        audio_value = st.audio_input("Mic", label_visibility="collapsed")
+# 8. Full-Width Chat Input Bar (No Microphone Widget)
+text_prompt = st.chat_input("Message AI Chatbot...")
+prompt = quick_prompt or text_prompt
 
-# 9. Determine Active Prompt
-prompt = None
-if quick_prompt:
-    prompt = quick_prompt
-elif audio_value is not None and audio_value.file_id != st.session_state.last_audio_id:
-    st.session_state.last_audio_id = audio_value.file_id
-    with st.spinner("Listening..."):
-        prompt = transcribe_audio(audio_value.read())
-elif text_prompt:
-    prompt = text_prompt
-
-# 10. Generate Reply & Invisible Voice Output
+# 9. Generate Reply & Invisible Voice Output
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
