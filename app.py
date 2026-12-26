@@ -55,11 +55,30 @@ def get_weather(city: str) -> str:
 def get_client():
     return genai.Client()
 
-async def _generate_edge_speech(text: str) -> bytes:
+def get_speech_rate(text: str) -> str:
+    """Returns '-10%' for pure English replies and '+0%' for Hindi/Hinglish."""
+    # Check for Devanagari script
+    if re.search(r"[\u0900-\u097F]", text):
+        return "+0%"
+    
+    # Check for common Hinglish words
+    hinglish_markers = {
+        "hai", "hain", "hoon", "kya", "kaise", "kaisa", "kaisi", "aap", "tum",
+        "main", "mein", "aur", "nahi", "nahin", "ji", "namaste", "bata",
+        "sakta", "kar", "ke", "ki", "ka", "ko", "se", "abhi", "bahut", "theek"
+    }
+    words = set(re.findall(r"[a-zA-Z]+", text.lower()))
+    if words & hinglish_markers:
+        return "+0%"
+    
+    # Pure English -> slightly slower
+    return "-10%"
+
+async def _generate_edge_speech(text: str, rate: str) -> bytes:
     communicate = edge_tts.Communicate(
         text,
         voice="en-US-AndrewMultilingualNeural",
-        rate="+0%",
+        rate=rate,
         max_retries=2,
         retry_delay=1.0,
     )
@@ -70,20 +89,23 @@ async def _generate_edge_speech(text: str) -> bytes:
     return audio_bytes
 
 def speak_silently(text: str):
-    """Generates neutral male voice speech with automatic gTTS fallback if Edge TTS drops."""
+    """Generates neutral male voice speech (slightly slower for English) with gTTS fallback."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
 
+    speech_rate = get_speech_rate(clean_text)
+
     audio_bytes = b""
     try:
-        audio_bytes = asyncio.run(_generate_edge_speech(clean_text))
+        audio_bytes = asyncio.run(_generate_edge_speech(clean_text, speech_rate))
     except Exception:
         audio_bytes = b""
 
     if not audio_bytes:
         try:
-            tts = gTTS(text=clean_text, lang="hi", slow=False)
+            fallback_lang = "en" if speech_rate == "-10%" else "hi"
+            tts = gTTS(text=clean_text, lang=fallback_lang, slow=False)
             fp = io.BytesIO()
             tts.write_to_fp(fp)
             audio_bytes = fp.getvalue()
