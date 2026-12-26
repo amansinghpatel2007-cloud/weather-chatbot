@@ -96,7 +96,7 @@ def get_client():
 def transcribe_audio(audio_bytes: bytes) -> str:
     client = get_client()
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=[
             (
                 "Transcribe this audio accurately. The speaker may use English, Hindi, or Hinglish. "
