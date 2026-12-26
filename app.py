@@ -67,8 +67,8 @@ def text_to_speech(text: str) -> io.BytesIO:
     return audio_fp
 
 # 3. Configure the Streamlit page
-st.set_page_config(page_title="My Voice AI Chatbot", page_icon="🎙️")
-st.title("🎙️ My Voice AI Chatbot")
+st.set_page_config(page_title="AI Chatbot", page_icon="")
+st.title(" AI Chatbot")
 
 # 4. Initialize the Gemini chat session once in Streamlit's session_state
 if "chat" not in st.session_state:
