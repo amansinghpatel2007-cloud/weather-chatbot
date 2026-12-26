@@ -47,20 +47,20 @@ def get_weather(city: str) -> str:
     except Exception as e:
         return f"Error fetching weather: {e}"
 
-# 3. Upgraded Natural Male Voice Function
+# 3. Male Voice Output Function
 @st.cache_resource
 def get_client():
     return genai.Client()
 
-def speak_male_only(text: str):
-    """Prioritizes modern Natural AI male voices (Andrew/Guy/Brian & Madhur) over David."""
+def speak_male_voice(text: str):
+    """Uses Google UK English Male / Brian / Guy for English and keeps your Hindi voice unchanged."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
 
     is_hindi = bool(re.search(r"[\u0900-\u097F]", clean_text))
     target_lang = "hi-IN" if is_hindi else "en-US"
-    rate = 1.0 if is_hindi else 0.92  # Slightly slower for English
+    rate = 1.0 if is_hindi else 0.92  # Slightly slower for English, natural pace for Hindi
 
     safe_text = json.dumps(clean_text)
 
@@ -81,25 +81,25 @@ def speak_male_only(text: str):
             let chosen = null;
 
             if ("{target_lang}" === "en-US") {{
-                // Priority order: Modern Natural Neural male voices first, David only as last resort
+                // Updated English male voice priority
                 const preferredEn = [
-                    "andrew online",
-                    "guy online",
-                    "brian online",
-                    "christopher online",
-                    "eric online",
                     "google uk english male",
+                    "brian",
+                    "guy",
+                    "ryan",
                     "mark",
                     "david"
                 ];
                 for (const name of preferredEn) {{
-                    chosen = voices.find(v => v.name.toLowerCase().includes(name));
+                    chosen = voices.find(v =>
+                        v.lang.toLowerCase().startsWith("en") &&
+                        v.name.toLowerCase().includes(name)
+                    );
                     if (chosen) break;
                 }}
             }} else {{
-                // Priority order: Modern Natural Hindi male voice first, Hemant/Ravi as backup
+                // Keeps your existing Hindi voice untouched
                 const preferredHi = [
-                    "madhur online",
                     "madhur",
                     "hemant",
                     "ravi"
@@ -153,77 +153,11 @@ if "chat" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# 5. Sidebar Controls + Male Voice Audition Tester
+# 5. Clean Sidebar Controls
 with st.sidebar:
     if st.button("🗑️ Clear Conversation", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
-
-    st.divider()
-    st.subheader("🎙️ Audition Male Voices")
-    st.caption("Click any voice below to hear a sample:")
-
-    components.html("""
-    <div id="voice-list" style="font-family: sans-serif; color: #fafafa; font-size: 13px;">
-        Loading browser voices...
-    </div>
-    <script>
-    (function() {
-        const synth = window.parent.speechSynthesis || window.speechSynthesis;
-        const container = document.getElementById("voice-list");
-
-        const femaleWords = ["female", "zira", "hazel", "susan", "heera", "kalpana", "swara", "aria", "jenny", "neerja", "ava", "emma", "sonia", "libby"];
-
-        function renderVoices() {
-            const voices = synth.getVoices();
-            if (!voices.length) return;
-
-            // Filter English & Hindi voices, excluding female voices
-            const maleVoices = voices.filter(v => {
-                const lang = v.lang.toLowerCase();
-                const name = v.name.toLowerCase();
-                const isTargetLang = lang.startsWith("en") || lang.startsWith("hi");
-                const isFemale = femaleWords.some(f => name.includes(f));
-                return isTargetLang && !isFemale;
-            });
-
-            container.innerHTML = "";
-            if (!maleVoices.length) {
-                container.innerHTML = "<p style='color:gray;'>No male voices detected in this browser.</p>";
-                return;
-            }
-
-            maleVoices.forEach(voice => {
-                const btn = document.createElement("button");
-                const isHindi = voice.lang.toLowerCase().startsWith("hi");
-                btn.innerText = "▶ " + voice.name.replace("Microsoft ", "").replace(" Online (Natural)", " ✨");
-                btn.style.cssText = "display:block; width:100%; text-align:left; margin:6px 0; padding:8px 10px; background:#262730; color:white; border:1px solid #444; border-radius:6px; cursor:pointer; font-size:12px;";
-                
-                btn.onmouseover = () => btn.style.background = "#383a47";
-                btn.onmouseout = () => btn.style.background = "#262730";
-
-                btn.onclick = () => {
-                    synth.cancel();
-                    const sample = isHindi
-                        ? "नमस्ते! मैं आपका एआई चैटबॉट हूँ, आज मैं आपकी क्या मदद कर सकता हूँ?"
-                        : "Hello! I am your AI Chatbot. How can I help you today?";
-                    const utter = new SpeechSynthesisUtterance(sample);
-                    utter.voice = voice;
-                    utter.lang = voice.lang;
-                    utter.rate = isHindi ? 1.0 : 0.92;
-                    synth.speak(utter);
-                };
-                container.appendChild(btn);
-            });
-        }
-
-        renderVoices();
-        if (synth.onvoiceschanged !== undefined) {
-            synth.onvoiceschanged = renderVoices;
-        }
-    })();
-    </script>
-    """, height=360, scrolling=True)
 
 # 6. Welcome Header & Quick Prompts
 if not st.session_state.messages:
@@ -256,7 +190,7 @@ for msg in st.session_state.messages:
 text_prompt = st.chat_input("Message AI Chatbot...")
 prompt = quick_prompt or text_prompt
 
-# 9. Generate Reply & Natural Male Voice Output
+# 9. Generate Reply & Male Voice Output
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
@@ -276,7 +210,7 @@ if prompt:
 
         reply = response.text or "Sorry, I couldn't generate a response. Please try again."
         st.markdown(reply)
-        speak_male_only(reply)
+        speak_male_voice(reply)
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
     if quick_prompt:
