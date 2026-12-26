@@ -47,13 +47,13 @@ def get_weather(city: str) -> str:
     except Exception as e:
         return f"Error fetching weather: {e}"
 
-# 3. Reliable Male-Only Voice Function (Browser SpeechSynthesis)
+# 3. Upgraded Natural Male Voice Function
 @st.cache_resource
 def get_client():
     return genai.Client()
 
 def speak_male_only(text: str):
-    """Speaks strictly using Microsoft David for English and a Hindi male voice for Hindi."""
+    """Prioritizes modern Natural AI male voices (Andrew/Guy/Brian & Madhur) over David."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
@@ -76,28 +76,41 @@ def speak_male_only(text: str):
             const utterance = new SpeechSynthesisUtterance({safe_text});
             utterance.lang = "{target_lang}";
             utterance.rate = {rate};
-            utterance.pitch = 0.95;
+            utterance.pitch = 1.0;
 
             let chosen = null;
 
             if ("{target_lang}" === "en-US") {{
-                // 1. Look specifically for Microsoft David first
-                chosen = voices.find(v => v.name.toLowerCase().includes("david"));
-                // 2. Backup English male voices if opened on non-Windows devices
-                if (!chosen) {{
-                    const enMales = ["mark", "guy", "andrew", "daniel", "male"];
-                    chosen = voices.find(v =>
-                        v.lang.toLowerCase().startsWith("en") &&
-                        enMales.some(k => v.name.toLowerCase().includes(k))
-                    );
+                // Priority order: Modern Natural Neural male voices first, David only as last resort
+                const preferredEn = [
+                    "andrew online",
+                    "guy online",
+                    "brian online",
+                    "christopher online",
+                    "eric online",
+                    "google uk english male",
+                    "mark",
+                    "david"
+                ];
+                for (const name of preferredEn) {{
+                    chosen = voices.find(v => v.name.toLowerCase().includes(name));
+                    if (chosen) break;
                 }}
             }} else {{
-                // Hindi male voices (Hemant, Madhur, Ravi)
-                const hiMales = ["hemant", "madhur", "ravi", "male"];
-                chosen = voices.find(v =>
-                    v.lang.toLowerCase().startsWith("hi") &&
-                    hiMales.some(k => v.name.toLowerCase().includes(k))
-                );
+                // Priority order: Modern Natural Hindi male voice first, Hemant/Ravi as backup
+                const preferredHi = [
+                    "madhur online",
+                    "madhur",
+                    "hemant",
+                    "ravi"
+                ];
+                for (const name of preferredHi) {{
+                    chosen = voices.find(v =>
+                        v.lang.toLowerCase().startsWith("hi") &&
+                        v.name.toLowerCase().includes(name)
+                    );
+                    if (chosen) break;
+                }}
             }}
 
             if (chosen) {{
@@ -177,7 +190,7 @@ for msg in st.session_state.messages:
 text_prompt = st.chat_input("Message AI Chatbot...")
 prompt = quick_prompt or text_prompt
 
-# 9. Generate Reply & Male-Only Voice Output
+# 9. Generate Reply & Natural Male Voice Output
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
