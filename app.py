@@ -47,20 +47,20 @@ def get_weather(city: str) -> str:
     except Exception as e:
         return f"Error fetching weather: {e}"
 
-# 3. Dual-Voice Output Function (Male for English, Female for Hindi)
+# 3. Cross-Platform Dual-Voice Output (Desktop + Android/iOS Mobile)
 @st.cache_resource
 def get_client():
     return genai.Client()
 
 def speak_response(text: str):
-    """Uses a male voice for English replies and a female voice for Hindi replies."""
+    """Uses a male voice for English and a female voice for Hindi on both desktop and mobile."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
 
     is_hindi = bool(re.search(r"[\u0900-\u097F]", clean_text))
     target_lang = "hi-IN" if is_hindi else "en-US"
-    rate = 1.0 if is_hindi else 0.92  # Slightly slower for English, natural pace for Hindi
+    rate = 1.0 if is_hindi else 0.92
 
     safe_text = json.dumps(clean_text)
 
@@ -76,52 +76,70 @@ def speak_response(text: str):
             const utterance = new SpeechSynthesisUtterance({safe_text});
             utterance.lang = "{target_lang}";
             utterance.rate = {rate};
-            utterance.pitch = 1.0;
 
             let chosen = null;
 
             if ("{target_lang}" === "en-US") {{
-                // Male voice for English
+                // Desktop + Android/iOS male voice identifiers
                 const preferredEnMale = [
                     "google uk english male",
                     "brian",
                     "guy",
                     "andrew",
+                    "daniel",
+                    "aaron",
+                    "rishi",
                     "mark",
-                    "david"
+                    "david",
+                    "male",
+                    "-iom-",   // Android Google TTS English male voice code
+                    "-iol-"    // Android Google TTS English male voice code
                 ];
-                for (const name of preferredEnMale) {{
+                for (const key of preferredEnMale) {{
                     chosen = voices.find(v =>
                         v.lang.toLowerCase().startsWith("en") &&
-                        v.name.toLowerCase().includes(name)
+                        (v.name.toLowerCase().includes(key) || (v.voiceURI && v.voiceURI.toLowerCase().includes(key)))
                     );
                     if (chosen) break;
                 }}
+
+                if (chosen) {{
+                    utterance.voice = chosen;
+                    utterance.pitch = 0.95;
+                }} else {{
+                    // Mobile fallback if phone OS hides voice gender names: lower pitch to male register
+                    const enVoice = voices.find(v => v.lang.toLowerCase().startsWith("en"));
+                    if (enVoice) utterance.voice = enVoice;
+                    utterance.pitch = 0.78;
+                }}
             }} else {{
-                // Female voice for Hindi
+                // Female voice for Hindi (Desktop + Android/iOS)
                 const preferredHiFemale = [
                     "google हिन्दी",
                     "swara",
                     "kalpana",
                     "heera",
-                    "female"
+                    "lekha",
+                    "female",
+                    "-hie-",   // Android Google TTS Hindi female voice code
+                    "-hid-"    // Android Google TTS Hindi female voice code
                 ];
-                for (const name of preferredHiFemale) {{
+                for (const key of preferredHiFemale) {{
                     chosen = voices.find(v =>
                         v.lang.toLowerCase().startsWith("hi") &&
-                        v.name.toLowerCase().includes(name)
+                        (v.name.toLowerCase().includes(key) || (v.voiceURI && v.voiceURI.toLowerCase().includes(key)))
                     );
                     if (chosen) break;
                 }}
-                // Fallback to any default Hindi voice (which is female on Chrome/Windows)
                 if (!chosen) {{
                     chosen = voices.find(v => v.lang.toLowerCase().startsWith("hi"));
                 }}
+                if (chosen) {{
+                    utterance.voice = chosen;
+                }}
+                utterance.pitch = 1.0;
             }}
 
-            if (chosen) {{
-                utterance.voice = chosen;
-            }}
             synth.speak(utterance);
         }}
 
@@ -196,7 +214,7 @@ for msg in st.session_state.messages:
 text_prompt = st.chat_input("Message AI Chatbot...")
 prompt = quick_prompt or text_prompt
 
-# 9. Generate Reply & Dual-Voice Output
+# 9. Generate Reply & Cross-Platform Dual-Voice Output
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
