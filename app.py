@@ -13,33 +13,49 @@ from google.genai.errors import ServerError
 # 1. Page Configuration
 st.set_page_config(page_title="AI Chatbot", page_icon="🤖", layout="centered")
 
-# Custom CSS to clean up the UI and turn the recorder into a sleek circular mic button
+# Custom CSS: Clean mic icon only (no 00: timer or extra playback icons)
 st.markdown("""
     <style>
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
     
-    /* Sleek circular mic button at the bottom */
+    /* Sleek circular mic button showing ONLY the microphone icon */
     [data-testid="stBottom"] [data-testid="stAudioInput"] {
-        width: 48px !important;
-        min-width: 48px !important;
-        overflow: hidden;
-        border-radius: 50%;
+        width: 44px !important;
+        min-width: 44px !important;
+        max-width: 44px !important;
+        height: 44px !important;
+        border-radius: 50% !important;
+        overflow: hidden !important;
     }
     [data-testid="stBottom"] [data-testid="stAudioInput"] > div {
         padding: 0 !important;
-        justify-content: center;
-        background-color: #262730;
-        border-radius: 50%;
-        height: 44px;
-        width: 44px;
+        margin: 0 !important;
+        width: 44px !important;
+        height: 44px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background-color: #262730 !important;
+        border-radius: 50% !important;
     }
-    /* Hide the timer, waveform, and extra playback controls inside the mic widget */
+    /* Keep ONLY the first button (the mic icon) and hide timers, waveforms, and extra buttons */
+    [data-testid="stBottom"] [data-testid="stAudioInput"] button:not(:first-of-type),
     [data-testid="stBottom"] [data-testid="stAudioInput"] time,
     [data-testid="stBottom"] [data-testid="stAudioInput"] canvas,
-    [data-testid="stBottom"] [data-testid="stAudioInput"] button:nth-of-type(2),
-    [data-testid="stBottom"] [data-testid="stAudioInput"] button:nth-of-type(3) {
+    [data-testid="stBottom"] [data-testid="stAudioInput"] span,
+    [data-testid="stBottom"] [data-testid="stAudioInput"] p,
+    [data-testid="stBottom"] [data-testid="stAudioInput"] div[data-testid] {
         display: none !important;
+    }
+    [data-testid="stBottom"] [data-testid="stAudioInput"] button:first-of-type {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 44px !important;
+        height: 44px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -92,8 +108,8 @@ def transcribe_audio(audio_bytes: bytes) -> str:
     return (response.text or "").strip()
 
 async def _generate_male_speech(text: str) -> bytes:
-    # hi-IN-MadhurNeural is a natural Indian male voice fluent in Hindi, Hinglish, and English
-    communicate = edge_tts.Communicate(text, voice="hi-IN-MadhurNeural")
+    # rate="+20%" makes the male voice noticeably faster and more natural
+    communicate = edge_tts.Communicate(text, voice="hi-IN-MadhurNeural", rate="+20%")
     audio_bytes = b""
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
@@ -101,7 +117,7 @@ async def _generate_male_speech(text: str) -> bytes:
     return audio_bytes
 
 def speak_silently(text: str):
-    """Generates male voice speech and plays it automatically without showing an audio bar."""
+    """Generates faster male voice speech and plays it invisibly."""
     clean_text = re.sub(r"[*_#`~]", "", text)
     audio_bytes = asyncio.run(_generate_male_speech(clean_text))
     
@@ -173,7 +189,7 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-# 8. Pinned Bottom Bar (Text Box + Compact Circular Mic)
+# 8. Pinned Bottom Bar (Text Box + Clean Mic Button)
 with st._bottom:
     input_col, mic_col = st.columns([0.90, 0.10], vertical_alignment="center")
     with input_col:
