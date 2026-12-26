@@ -47,13 +47,13 @@ def get_weather(city: str) -> str:
     except Exception as e:
         return f"Error fetching weather: {e}"
 
-# 3. Male Voice Output Function
+# 3. Dual-Voice Output Function (Male for English, Female for Hindi)
 @st.cache_resource
 def get_client():
     return genai.Client()
 
-def speak_male_voice(text: str):
-    """Uses Google UK English Male / Brian / Guy for English and keeps your Hindi voice unchanged."""
+def speak_response(text: str):
+    """Uses a male voice for English replies and a female voice for Hindi replies."""
     clean_text = re.sub(r"[*_#`~]", "", text).strip()
     if not clean_text:
         return
@@ -81,16 +81,16 @@ def speak_male_voice(text: str):
             let chosen = null;
 
             if ("{target_lang}" === "en-US") {{
-                // Updated English male voice priority
-                const preferredEn = [
+                // Male voice for English
+                const preferredEnMale = [
                     "google uk english male",
                     "brian",
                     "guy",
-                    "ryan",
+                    "andrew",
                     "mark",
                     "david"
                 ];
-                for (const name of preferredEn) {{
+                for (const name of preferredEnMale) {{
                     chosen = voices.find(v =>
                         v.lang.toLowerCase().startsWith("en") &&
                         v.name.toLowerCase().includes(name)
@@ -98,18 +98,24 @@ def speak_male_voice(text: str):
                     if (chosen) break;
                 }}
             }} else {{
-                // Keeps your existing Hindi voice untouched
-                const preferredHi = [
-                    "madhur",
-                    "hemant",
-                    "ravi"
+                // Female voice for Hindi
+                const preferredHiFemale = [
+                    "google हिन्दी",
+                    "swara",
+                    "kalpana",
+                    "heera",
+                    "female"
                 ];
-                for (const name of preferredHi) {{
+                for (const name of preferredHiFemale) {{
                     chosen = voices.find(v =>
                         v.lang.toLowerCase().startsWith("hi") &&
                         v.name.toLowerCase().includes(name)
                     );
                     if (chosen) break;
+                }}
+                // Fallback to any default Hindi voice (which is female on Chrome/Windows)
+                if (!chosen) {{
+                    chosen = voices.find(v => v.lang.toLowerCase().startsWith("hi"));
                 }}
             }}
 
@@ -136,11 +142,11 @@ if "chat" not in st.session_state:
         model="gemini-3.5-flash-lite",
         config=types.GenerateContentConfig(
             system_instruction=(
-                "You are a helpful, friendly male AI Chatbot. Follow these strict language rules:\n"
+                "You are a helpful, friendly AI Chatbot. Follow these strict language rules:\n"
                 "1. If the user writes in English, reply ONLY in clear, natural English.\n"
                 "2. If the user writes in Hindi (either in Devanagari script or Romanized Hindi/Hinglish), "
-                "reply strictly in natural Hindi using Devanagari script (हिंदी में) and male grammatical forms "
-                "(such as 'कर सकता हूँ', 'बता सकता हूँ').\n"
+                "reply strictly in natural Hindi using Devanagari script (हिंदी में) and female grammatical forms "
+                "(such as 'कर सकती हूँ', 'बता सकती हूँ').\n"
                 "3. Keep responses conversational, concise (2 to 3 short sentences), and avoid markdown formatting "
                 "or bullet points so they sound natural when read aloud.\n"
                 "4. Use your weather tool whenever asked about current weather, and translate the weather details "
@@ -174,7 +180,7 @@ if not st.session_state.messages:
             quick_prompt = "भोपाल का मौसम कैसा है?"
     with col2:
         if st.button("🇮🇳 हिंदी में बात करें", use_container_width=True):
-            quick_prompt = "नमस्ते! तुम मेरी क्या मदद कर सकते हो?"
+            quick_prompt = "नमस्ते! तुम मेरी क्या मदद कर सकती हो?"
     with col3:
         if st.button("💡 Tell a fun fact", use_container_width=True):
             quick_prompt = "Tell me an interesting science fact."
@@ -190,7 +196,7 @@ for msg in st.session_state.messages:
 text_prompt = st.chat_input("Message AI Chatbot...")
 prompt = quick_prompt or text_prompt
 
-# 9. Generate Reply & Male Voice Output
+# 9. Generate Reply & Dual-Voice Output
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
@@ -210,7 +216,7 @@ if prompt:
 
         reply = response.text or "Sorry, I couldn't generate a response. Please try again."
         st.markdown(reply)
-        speak_male_voice(reply)
+        speak_response(reply)
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
     if quick_prompt:
